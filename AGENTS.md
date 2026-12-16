@@ -20,15 +20,17 @@ financeiro deve funcionar mesmo com Telegram e IA indisponíveis.
 
 - Use JDK 21 no JAVA_HOME, no SDK da IDE e no Maven. Confira java -version
   e `.\mvnw.cmd -v` no PowerShell. Em Unix, use `sh mvnw -v`.
-- Use PostgreSQL local sem Docker. Defina DB_USERNAME e DB_PASSWORD no
+- Use H2 em arquivo por padrão, sem instalação. O perfil postgres é opcional.
+  Para postgres, defina DB_USERNAME e DB_PASSWORD no
   ambiente do processo. DB_URL aceita uma URL JDBC e usa
   jdbc:postgresql://localhost:5432/carol_finance por padrão.
   O Spring não carrega arquivos .env automaticamente.
 - Use uma conta dedicada sem privilégios administrativos, com acesso ao
   banco e permissão para criar e alterar objetos no schema da aplicação.
-- Antes de `.\mvnw.cmd clean verify` ou `sh mvnw clean verify`, aponte
-  DB_URL para um PostgreSQL de teste isolado. O teste de contexto executa
-  o Flyway. Nunca use produção. Confira o destino antes de iniciar o app.
+- Rode `.\mvnw.cmd clean verify` ou `sh mvnw clean verify` com H2 isolado
+  em memória (perfil test). Nunca direcione testes para produção.
+- Use apenas dados fictícios. A API atual é local, sem autenticação e
+  com um só conjunto de lançamentos. Implemente isolamento antes de compartilhar.
 - Prefira versões gerenciadas pelo Spring Boot. Verifique compatibilidade
   do JDK, PostgreSQL, Flyway e, quando aplicável, Spring AI antes de mudar
   dependências ou versões.
@@ -44,7 +46,7 @@ financeiro deve funcionar mesmo com Telegram e IA indisponíveis.
 - Mantenha Flyway Community ativo e Hibernate em validate. Crie migrações
   em src/main/resources/db/migration com nomes como V1__descricao.sql.
   Preserve migrações aplicadas. Teste criação e evolução do schema.
-- Use JUnit e Mockito para regras isoladas e PostgreSQL de teste para
+- Use JUnit e Mockito para regras isoladas e H2 em memória para
   integração. Cubra limites, duplicidades, autorizações e isolamento.
 
 ## Integridade financeira e privacidade
