@@ -46,3 +46,19 @@ Execute `.\mvnw.cmd clean verify` para testar em H2 em memória.
 O perfil opcional postgres usa DB_USERNAME, DB_PASSWORD e DB_URL.
 Ao ativá-lo, o Flyway aplicará a migração no banco escolhido. Os dados do
 H2 não serão copiados automaticamente.
+
+## Resumo financeiro
+
+No Postman, envie GET para `/api/movimentacoes/resumo` na mesma porta da
+listagem, sem corpo. A consulta soma todo o histórico em reais. O saldo
+é a diferença entre receitas e despesas registradas e pode ser negativo.
+Com o histórico vazio, os quatro campos retornam zero.
+
+```json
+{
+  "totalReceitas": 3000.00,
+  "totalDespesas": 1305.00,
+  "saldo": 1695.00,
+  "quantidadeMovimentacoes": 5
+}
+```

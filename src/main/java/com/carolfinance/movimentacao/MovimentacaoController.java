@@ -24,4 +24,9 @@ class MovimentacaoController {
     List<MovimentacaoResposta> listar() {
         return service.listar();
     }
+
+    @GetMapping("/resumo")
+    ResumoFinanceiro resumir() {
+        return service.resumir();
+    }
 }
