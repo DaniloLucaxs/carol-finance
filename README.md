@@ -91,3 +91,36 @@ Com o histórico vazio, os quatro campos retornam zero.
   "quantidadeMovimentacoes": 5
 }
 ```
+
+## Planejamento financeiro
+
+Use Basic Auth e, em todas as escritas, o cabeçalho `X-Carol-API: 1`.
+No Postman, envie os corpos abaixo como JSON. Troque o mês, os valores e
+a data de exemplo pelos desejados. Cada conta tem seu próprio planejamento.
+
+| Método e caminho | Corpo ou uso |
+| --- | --- |
+| PUT /api/orcamentos/2026-12 | `{"valor":2000}` define ou substitui o teto de gastos |
+| GET /api/orcamentos/2026-12 | Limite, despesas, disponível, dias e média |
+| GET /api/despesas/categorias/2026-12 | Despesas por categoria, ignorando diferenças de caixa |
+| POST /api/orcamentos/2026-12/simulacoes | `{"valor":300}` simula uma compra à vista sem gravar |
+| POST /api/metas | `{"nome":"Viagem","alvo":10000,"prazo":"2027-10-01"}` |
+| GET /api/metas | Todas as metas da conta |
+| GET /api/metas/{id} | Valor acumulado, restante, percentual e aporte mensal |
+| PUT /api/metas/{id}/contribuicoes/{chave} | `{"valor":100}` registra um aporte |
+
+Use o id devolvido na criação da meta. Para cada novo aporte, gere uma chave
+com `[guid]::NewGuid()` no PowerShell. Reutilize a mesma chave ao repetir
+uma tentativa. Valor diferente na mesma chave ou acima do restante gera 409.
+
+O disponível é o teto menos todas as despesas lançadas no mês, inclusive
+eventuais datas futuras. A média inclui hoje em São Paulo e arredonda para
+baixo em centavos. Fica em zero para meses encerrados ou orçamento esgotado.
+Meses futuros usam todos os dias. Sem teto definido, consulta e simulação
+retornam 404. A simulação só compara a compra com o teto mensal.
+
+A meta é independente do orçamento. Contribuições registram dinheiro
+reservado, sem gerar despesa ou transferência. O aporte mensal divide o
+restante pelos meses de calendário incluindo o atual e o do prazo, com
+arredondamento para cima. Metas vencidas aceitam aportes e mostram aporte
+mensal nulo enquanto incompletas.
