@@ -1,13 +1,26 @@
 # Carol Finance
 
-API local para uma pessoa, em Java 21. Use dados fictícios. Qualquer processo
-local com acesso à porta pode ler e criar lançamentos. Ainda não há login.
+API Java 21 restrita ao computador local. Use dados fictícios. O HTTP Basic
+não cifra o tráfego. Mantenha o servidor em 127.0.0.1 e o CORS desabilitado.
+Quem controla o arquivo H2 ou a configuração do processo tem acesso aos dados.
 
-## Executar no PowerShell
+## Atualizar e executar
 
-Na raiz do projeto, execute `.\mvnw.cmd spring-boot:run`. Na primeira execução
-o Maven baixa as dependências. Aguarde `Started CarolFinanceApplication`.
-Para parar, use Ctrl+C. No Linux use `sh mvnw spring-boot:run`.
+Pare a aplicação e faça uma cópia privada de dados/ antes de atualizar.
+A migração V2 atribui os lançamentos antigos à conta reservada local.
+No terminal PowerShell da raiz, use uma senha exclusiva com pelo menos
+12 caracteres. A senha vale para o processo iniciado nesse terminal.
+
+```powershell
+$env:CAROL_SENHA_LOCAL = (Get-Credential -UserName local -Message "Defina a senha local").GetNetworkCredential().Password
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.arguments=--server.port=8081"
+```
+
+Para iniciar pelo IntelliJ, configure CAROL_SENHA_LOCAL no ambiente da
+execução privada, sem compartilhar a configuração. Sem senha válida, a
+conta local fica bloqueada. Não envie senhas pelo chat nem pelo Git.
+Use Ctrl+C para parar. Se desejar remover a variável do terminal após parar,
+execute `Remove-Item Env:CAROL_SENHA_LOCAL`.
 
 O perfil padrão local usa H2 em arquivo. O Flyway cria a tabela na primeira
 execução. A pasta dados/ fica no diretório de execução, fora do Git. Reinicie
@@ -16,7 +29,14 @@ sobre o mesmo arquivo.
 
 ## Testar no Postman
 
-Use POST em http://127.0.0.1:8080/api/movimentacoes com Body → raw → JSON.
+Escolha Authorization → Basic Auth e use local e a senha definida acima.
+Inclua o cabeçalho `X-Carol-API: 1` em POST, PUT e DELETE.
+Apenas local pode criar outras contas com POST /api/usuarios. Envie um
+JSON com login (3 a 40 letras minúsculas ASCII, números ou sublinhados)
+e senha (12 a 128 caracteres). O login deve ser único. Cada conta começa
+com histórico próprio. A senha das contas adicionais é armazenada como hash.
+
+Use POST em http://127.0.0.1:8081/api/movimentacoes com Body → raw → JSON.
 
 ```json
 {
@@ -34,7 +54,16 @@ inteiros e duas casas decimais. A categoria é texto livre. Dados inválidos
 retornam 400. Cada envio válido cria um registro, inclusive se repetir o POST.
 
 Use GET no mesmo endereço para consultar a lista por data decrescente e,
-em caso de empate, pelo ID mais recente. O histórico começa vazio (`[]`).
+em caso de empate, pelo ID mais recente. Use GET /api/movimentacoes/{id} para consultar, PUT com o mesmo formato
+do POST para substituir e DELETE para excluir (204). IDs inexistentes
+ou de outra conta retornam 404.
+
+Listagem e resumo aceitam inicio, fim (datas inclusivas) e categoria
+exata sem diferenciar maiúsculas. Exemplo de consulta:
+
+```http
+GET /api/movimentacoes/resumo?inicio=2026-12-01&fim=2026-12-31&categoria=Transporte
+```
 
 ## Como funciona
 

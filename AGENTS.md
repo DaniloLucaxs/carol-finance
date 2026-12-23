@@ -29,8 +29,8 @@ financeiro deve funcionar mesmo com Telegram e IA indisponíveis.
   banco e permissão para criar e alterar objetos no schema da aplicação.
 - Rode `.\mvnw.cmd clean verify` ou `sh mvnw clean verify` com H2 isolado
   em memória (perfil test). Nunca direcione testes para produção.
-- Use apenas dados fictícios. A API atual é local, sem autenticação e
-  com um só conjunto de lançamentos. Implemente isolamento antes de compartilhar.
+- Use dados fictícios e mantenha autenticação e isolamento por conta.
+  Preserve o acesso apenas pelo loopback e não habilite CORS.
 - Prefira versões gerenciadas pelo Spring Boot. Verifique compatibilidade
   do JDK, PostgreSQL, Flyway e, quando aplicável, Spring AI antes de mudar
   dependências ou versões.
