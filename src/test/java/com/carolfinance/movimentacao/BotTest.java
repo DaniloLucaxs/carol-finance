@@ -1,0 +1,130 @@
+package com.carolfinance.movimentacao;
+
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import org.springframework.ai.support.ToolCallbacks;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringBootTest(properties={"CAROL_MODELO=", "CAROL_SENHA_LOCAL=ficticia-testes"})
+@ActiveProfiles("test")
+@Transactional
+class BotTest {
+    @Autowired Conversa bot;
+    @Autowired ObjectMapper json;
+    @Autowired JdbcTemplate db;
+    @Autowired jakarta.persistence.EntityManager entityManager;
+    @Autowired Interpretador ia;
+    int n;
+
+    Conversa.Resposta enviar(String texto) {
+        return bot.processar(1,++n,10,"local",texto,false);
+    }
+
+    Conversa.Resposta confirmar(Conversa.Resposta resposta) {
+        return bot.processar(1,++n,10,"local",resposta.botoes()[0].split("[|]")[1],true);
+    }
+
+    int total() {
+        entityManager.flush();
+        return db.queryForObject("select count(*) from movimentacoes",Integer.class);
+    }
+
+    @Test void loteAtomicoEReentrega() {
+        var p = enviar("Gastei 35,90 no Uber; gasto 50 Mercado");
+        assertTrue(p.texto().contains("Transporte"));
+        assertEquals(0,total());
+        assertNull(bot.processar(1,n,10,"local","gasto 1 Teste",false));
+        assertTrue(confirmar(p).texto().contains("Registro concluído"));
+        assertTrue(confirmar(p).texto().contains("expirou"));
+        assertEquals(2,total());
+        assertTrue(enviar("mes").texto().contains("85,90"));
+    }
+
+    @Test void cancelaEInvalidaAntigas() {
+        var anterior = enviar("recebi 2.000,00 Salário");
+        var nova = enviar("gasto 10 Teste");
+        confirmar(anterior);
+        bot.processar(1,++n,10,"local",nova.botoes()[1].split("[|]")[1],true);
+        confirmar(nova);
+        assertEquals(0,total());
+    }
+
+    @Test void planejamento() {
+        confirmar(enviar("limite 500"));
+        assertTrue(enviar("simular 350").texto().contains("150,00"));
+        confirmar(enviar("meta 1000 2099-10-01 Viagem"));
+        confirmar(enviar("guardar 100 Viagem"));
+        assertTrue(enviar("metas").texto().contains("10.00%"));
+        assertEquals(0,total());
+    }
+
+    @Test void somentePrivadoEAutorizado() {
+        var telegram = new Telegram(bot,json,"1:ficticio","10=local");
+        String msg = """
+                {"update_id":1,"message":{"from":{"id":10},"chat":{"type":"private","id":10},"text":"/start"}}
+                """;
+        assertNull(telegram.tratar(1,json.readTree(msg.replace("private","group"))));
+        assertNull(telegram.tratar(1,json.readTree(msg.replace("10","11"))));
+        assertTrue(telegram.tratar(1,json.readTree(msg)).containsKey("reply_markup"));
+        assertNull(telegram.tratar(1,json.readTree(msg)));
+    }
+
+    @Test void springAiRejeitaValorInventado() {
+        String chamada = """
+                [{"function":{"name":"preparar","arguments":{"itens":[{"tipo":"DESPESA",
+                "valor":35.00,"descricao":"Uber","categoria":"Transporte","data":"2026-01-01"}]}}}]
+                """;
+        var alvo = new Interpretador.Ferramentas();
+        var tools = ToolCallbacks.from(alvo);
+        assertEquals(2,tools.length);
+        assertNull(ia.aplicar("Uber 20",json.readTree(chamada),tools,alvo));
+        assertEquals(1,ia.aplicar("Uber 35",json.readTree(chamada),tools,alvo).itens.size());
+        assertEquals(0,total());
+    }
+
+    @Test void botaoAceitaRespostaCurta() {
+        bot.processar(1,++n,10,"local","gasto",true);
+        confirmar(enviar("35 Uber"));
+        assertEquals(1,total());
+        assertTrue(enviar("categorias").texto().contains("Transporte"));
+    }
+
+    @Test void botaoNaoAutorizaOutroRemetente() {
+        var proposta = enviar("gasto 10 Cinema");
+        var acao = proposta.botoes()[0].split("[|]")[1];
+        bot.processar(1,++n,11,"local",acao,true);
+        enviar("/cancelar");
+        confirmar(proposta);
+        assertEquals(0,total());
+    }
+
+    @Test void desfazLoteUmaVez() {
+        var resultado = confirmar(enviar("gasto 30 Mercado; gasto 20 Uber"));
+        assertEquals(2,total());
+        assertTrue(confirmar(resultado).texto().contains("Lote desfeito"));
+        assertEquals(0,total());
+        assertTrue(confirmar(resultado).texto().contains("expirou"));
+    }
+
+    @Test void revisaoExpiradaNaoGrava() {
+        var r = enviar("gasto 12 Cinema");
+        db.update("update telegram_pendencias set expira = CURRENT_TIMESTAMP - interval '1' day");
+        assertTrue(confirmar(r).texto().contains("expirou"));
+        assertEquals(0,total());
+    }
+
+    @Test void edicaoImpedeReversaoParcial() {
+        var r = confirmar(enviar("gasto 30 Mercado; gasto 20 Uber"));
+        entityManager.flush();
+        entityManager.clear();
+        db.update("update movimentacoes set valor=25 where descricao='Uber'");
+        assertTrue(confirmar(r).texto().contains("mudou"));
+        assertEquals(2,total());
+    }
+}

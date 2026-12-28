@@ -1,5 +1,6 @@
 # Carol Finance
 
+[Ativar Telegram e Ollama no Windows](TELEGRAM.md)
 API Java 21 restrita ao computador local. Use dados fictícios. O HTTP Basic
 não cifra o tráfego. Mantenha o servidor em 127.0.0.1 e o CORS desabilitado.
 Quem controla o arquivo H2 ou a configuração do processo tem acesso aos dados.

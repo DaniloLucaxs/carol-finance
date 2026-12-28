@@ -63,7 +63,7 @@ financeiro deve funcionar mesmo com Telegram e IA indisponíveis.
   logs senhas, tokens, mensagens, telefones ou dados financeiros pessoais.
   Use somente dados fictícios em testes, exemplos e commits.
 
-## Integrações futuras
+## Integrações
 
 - Use Telegram Bot API por long polling, sem webhook público. Restrinja o
   bot a usuários autorizados. Associe o remetente à conta verificada.
