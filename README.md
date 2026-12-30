@@ -141,3 +141,25 @@ Veja [comandos e limites do Telegram](TELEGRAM.md) para as opções.
 Com Ollama local e o modelo instalado, defina TESTE_OLLAMA com o nome do
 modelo para incluir no Maven a consulta de integração real com dados fictícios.
 Sem a variável, só essa verificação opcional é pulada.
+
+## Cobertura do escopo inicial
+
+| Requisito | Entrega e limites |
+| --- | --- |
+| RF01 Identidade | REST autenticado e vínculo explícito por ID do Telegram. Cadastro e vínculo pelo administrador. |
+| RF02 Configuração | Menu Configurar com renda, teto, fixas, apelidos e lembrete. Ainda não há entrevista adaptativa nem saldos por conta. |
+| RF03–04 Entradas e saídas | Lançamentos, edição e exclusão via REST, revisão pelo Telegram, forma e prioridade opcionais. |
+| RF05 Lotes | Até oito itens, revisão e reversão. Para corrigir, cancele e reenvie. |
+| RF06 Classificação | Preferência de prioridade por categoria no comando de gasto. Sem aprendizado automático de hábitos. |
+| RF07 Orçamento | Teto mensal, média diária, tetos por categoria, pendências e renda projetada. |
+| RF08 Pagamentos | Formas de pagamento, transferências próprias e parcelas com vencimento informado. Sem fechamento automático, limites de crédito ou conciliação bancária. |
+| RF09–10 Consultas e relatórios | Busca, maior despesa, comparação de períodos e grupos. Só considera lançamentos cadastrados. |
+| RF11 Metas | Prazo, percentual, aporte e saldo restante. |
+| RF12 Simulações | À vista ou até 60 parcelas sem juros. A projeção depende do orçamento de cada mês. |
+| RF13 Revisão | Lembrete semanal opcional pelo Telegram. |
+| RF14 Dupla | Convite dirigido, aceite e aporte. Acesso restrito à meta compartilhada. |
+
+A IA é opcional e local. Sem valor numérico, o modelo classifica a pergunta
+em uma lista fechada e o Java só permite a ferramenta de consulta. Com valores,
+pode sugerir um lote. O bot exige revisão para salvar. Se a interpretação não
+for válida, use os comandos. O modelo pode errar a intenção e a categorização.

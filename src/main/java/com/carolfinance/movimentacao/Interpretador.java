@@ -46,12 +46,12 @@ class Interpretador {
         String consulta;
         List<NovaMovimentacao> itens;
 
+        public enum Assunto { mes, semana, categorias, orcamento, metas, extrato }
+
         @Tool(description="Consultar dados. Use somente mes, semana, categorias, orcamento, metas ou extrato.")
-        public String consultar(String assunto) {
-            if (!Set.of("mes","semana","categorias","orcamento","metas","extrato").contains(assunto))
-                throw new IllegalArgumentException();
-            consulta = assunto;
-            return assunto;
+        public String consultar(Assunto assunto) {
+            consulta = assunto.name();
+            return consulta;
         }
 
         @Tool(description="Preparar lançamentos explícitos para revisão. tipo RECEITA ou DESPESA, valor positivo, descricao, categoria e data ISO.")
@@ -73,9 +73,12 @@ class Interpretador {
                 return Map.of("type", "function", "function", Map.of("name", def.name(),
                         "description", def.description(), "parameters", json.readTree(def.inputSchema())));
             }).toList();
-            var body = Map.of("model", modelo, "stream", false, "options", Map.of("temperature", 0),
+            boolean leitura = !NUMERO.matcher(texto).find();
+            var body = leitura ? consultaEstruturada(texto) : Map.of("model", modelo, "stream", false, "options", Map.of("temperature", 0),
                     "tools", schema, "messages", List.of(Map.of("role","system","content",
                     "Hoje é " + hoje + ". Finanças em reais. Use uma ferramenta. Nunca invente valores. " +
+                    "Para perguntas sobre saldo ou resumo mensal, chame consultar com o argumento assunto igual a mes. " +
+                    "Para consultar, use exatamente uma opção: mes, semana, categorias, orcamento, metas, extrato. " +
                     "Não lance hipóteses, transferências próprias, faturas ou parcelas. Se ambíguo não chame ferramentas."),
                     Map.of("role", "user", "content", texto)));
             var request = HttpRequest.newBuilder(endpoint)
@@ -83,13 +86,42 @@ class Interpretador {
                     .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
             var response = http.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200) return null;
-            return aplicar(texto, json.readTree(response.body()).path("message").path("tool_calls"), tools, alvo);
+            var mensagem = json.readTree(response.body()).path("message");
+            if (leitura) {
+                String assunto = json.readTree(mensagem.path("content").asString("")).path("assunto").asString("");
+                if (assunto.equals("indefinido")) return null;
+                var opcao = Ferramentas.Assunto.valueOf(assunto);
+                var pergunta = texto.toLowerCase(Locale.ROOT);
+                if (pergunta.contains("semana") && !assunto.equals("semana")) return null;
+                if ((pergunta.contains("mês") || pergunta.contains("mensal")) && assunto.equals("semana")) return null;
+                var consultar = Arrays.stream(tools).filter(t -> t.getToolDefinition().name().equals("consultar"))
+                        .findFirst().orElseThrow();
+                consultar.call(json.writeValueAsString(Map.of("assunto",opcao.name())));
+                return alvo;
+            }
+            return aplicar(texto, mensagem.path("tool_calls"), tools, alvo);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
         } catch (Exception ex) {
             // A exceção pode incluir o conteúdo da conversa.
         }
         return null;
+    }
+
+    // Sem valor explícito, somente roteamento de leitura. Nenhum texto livre do modelo vai ao chat.
+    private Map<String,Object> consultaEstruturada(String texto) {
+        var opcoes = new ArrayList<>(Arrays.stream(Ferramentas.Assunto.values()).map(Enum::name).toList());
+        opcoes.add("indefinido");
+        var formato = Map.of("type","object","required",List.of("assunto"),
+                "properties",Map.of("assunto",Map.of("type","string","enum",opcoes)));
+        return Map.of("model",modelo,"stream",false,"format",formato,
+                "options",Map.of("temperature",0,"num_predict",40),
+                "messages",List.of(Map.of("role","system","content",
+                        "Classifique o pedido em JSON. Responda somente com {\"assunto\":\"opcao\"}. " +
+                        "Opções: mes = saldo do mês ou resumo mensal, semana = últimos sete dias, " +
+                        "categorias = gastos por categoria, orcamento = teto, metas = objetivos, " +
+                        "extrato = lançamentos recentes, indefinido = outro pedido."),
+                        Map.of("role","user","content",texto)));
     }
 
     Ferramentas aplicar(String texto, JsonNode calls, ToolCallback[] tools, Ferramentas alvo) {

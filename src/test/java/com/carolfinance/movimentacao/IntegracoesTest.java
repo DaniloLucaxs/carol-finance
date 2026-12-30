@@ -31,8 +31,10 @@ class IntegracoesTest {
     @Test void protocoloOllama() {
         var fila = new LinkedBlockingQueue<JsonNode>();
         mock.createContext("/api/chat", req -> {
-            fila.add(json.readTree(req.getRequestBody()));
-            var bytes = """
+            var pedido = json.readTree(req.getRequestBody());
+            fila.add(pedido);
+            var bytes = pedido.has("format") ? json.writeValueAsBytes(java.util.Map.of("message",
+                    java.util.Map.of("content",json.writeValueAsString(java.util.Map.of("assunto","mes"))))) : """
                     {"message":{"tool_calls":[{"function":{"name":"consultar","arguments":{"assunto":"mes"}}}]}}
                     """.getBytes(StandardCharsets.UTF_8);
             req.sendResponseHeaders(200,bytes.length);
@@ -42,6 +44,8 @@ class IntegracoesTest {
         mock.start();
         var ia = new Interpretador(json,"teste",base.resolve("api/chat"));
         assertEquals("mes",ia.entender("Quanto sobrou?",LocalDate.now()).consulta);
+        assertTrue(fila.remove().has("format"));
+        assertEquals("mes",ia.entender("Saldo em 2026?",LocalDate.now()).consulta);
         assertEquals(2,fila.remove().get("tools").size());
         mock.stop(0);
         assertNull(ia.entender("Quanto sobrou?",LocalDate.now()));
