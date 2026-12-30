@@ -1,0 +1,125 @@
+param(
+    [ValidateSet('instalar','iniciar','parar','status','remover')]
+    [string]$Acao = 'instalar',
+    [switch]$Reconfigurar
+)
+$ErrorActionPreference = 'Stop'
+if ($env:OS -ne 'Windows_NT') { throw 'Execute no Windows PowerShell.' }
+$identidade = [Security.Principal.WindowsIdentity]::GetCurrent()
+$nome = 'CarolFinance-' + $identidade.User.Value
+$pasta = Join-Path $env:LOCALAPPDATA 'CarolFinance'
+$cfg = Join-Path $pasta 'config.xml'
+$jar = Join-Path $pasta 'carol.jar'
+$script = Join-Path $pasta 'executar-windows.ps1'
+$tarefa = Get-ScheduledTask -TaskName $nome -ErrorAction SilentlyContinue
+
+function Test-CarolApi {
+    try {
+        $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8081/api/movimentacoes' -TimeoutSec 2
+        return $false
+    } catch {
+        return ($null -ne $_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 401)
+    }
+}
+function Stop-CarolTarefa {
+    if (!$tarefa) { return }
+    Stop-ScheduledTask -TaskName $nome
+    for ($i=0; $i -lt 30; $i++) {
+        if ((Get-ScheduledTask -TaskName $nome).State -ne 'Running' -and !(Test-CarolApi)) { return }
+        Start-Sleep -Seconds 1
+    }
+    throw 'A porta 8081 ainda esta ativa. Confira se o IntelliJ ou iniciar.ps1 esta rodando.'
+}
+function Start-CarolTarefa {
+    Start-ScheduledTask -TaskName $nome
+    for ($i=0; $i -lt 45; $i++) {
+        Start-Sleep -Seconds 2
+        if ((Get-ScheduledTask -TaskName $nome).State -eq 'Running' -and (Test-CarolApi)) {
+            Write-Host 'API protegida ativa. Teste /start, /mes e /ia no Telegram. Pode fechar este terminal.'
+            return
+        }
+    }
+    throw 'API indisponivel. Confira .\windows.ps1 status e o Agendador de Tarefas.'
+}
+if (!$tarefa -and $Acao -notin @('instalar','remover')) { throw 'Execute .\windows.ps1 instalar primeiro.' }
+switch ($Acao) {
+    'status' {
+        $tarefa | Select-Object TaskName,State
+        Get-ScheduledTaskInfo -TaskName $nome | Select-Object LastRunTime,LastTaskResult
+        Write-Host "API local protegida: $(Test-CarolApi)"
+        return
+    }
+    'iniciar' { Start-CarolTarefa; return }
+    'parar' { Stop-CarolTarefa; return }
+    'remover' {
+        if ($tarefa) {
+            Stop-CarolTarefa
+            Unregister-ScheduledTask -TaskName $nome -Confirm:$false
+        }
+        foreach ($item in @($cfg,$jar,$script)) {
+            if (Test-Path -LiteralPath $item) { Remove-Item -LiteralPath $item }
+        }
+        Write-Host 'Tarefa removida. Banco e backups preservados.'
+        return
+    }
+}
+if (!$env:JAVA_HOME) { throw 'Defina JAVA_HOME para o JDK 21.' }
+$java = Join-Path $env:JAVA_HOME 'bin\java.exe'
+if (!(Test-Path -LiteralPath $java) -or !(Select-String -LiteralPath (Join-Path $env:JAVA_HOME 'release') -Pattern '^JAVA_VERSION="21[."]' -Quiet)) {
+    throw 'Confira o JDK 21 em JAVA_HOME.'
+}
+if (!$tarefa -and (Test-CarolApi)) { throw 'Pare a execucao manual com Ctrl+C ou Stop no IntelliJ.' }
+Push-Location -LiteralPath $PSScriptRoot
+try {
+    & .\mvnw.cmd clean verify
+    if ($LASTEXITCODE -ne 0) { throw 'Falha no build. A tarefa anterior foi preservada.' }
+    $pacotes = @(Get-ChildItem -Path 'target\carol-finance-*.jar' -File)
+    if ($pacotes.Count -ne 1) { throw 'Esperado um JAR.' }
+} finally { Pop-Location }
+
+New-Item -ItemType Directory -Force -Path $pasta | Out-Null
+if ((Test-Path -LiteralPath $cfg) -and !$Reconfigurar) {
+    $config = Import-Clixml -LiteralPath $cfg
+    if ($config.Pasta -ne $PSScriptRoot) { throw 'Projeto mudou de pasta. Confira o banco e use -Reconfigurar.' }
+    $config.Java = $java
+} else {
+    $senha = Read-Host 'Senha da API local (minimo 12 caracteres)' -AsSecureString
+    if ($senha.Length -lt 12) { throw 'Senha muito curta.' }
+    $token = Read-Host 'Token do BotFather' -AsSecureString
+    if ([System.Net.NetworkCredential]::new('', $token).Password -notmatch '^[1-9][0-9]{0,17}:[A-Za-z0-9_-]+$') {
+        throw 'Formato de token invalido.'
+    }
+    $contas = (Read-Host 'Seu ID pessoal do Telegram ou vinculos como 111=local,222=carol').Trim()
+    if ($contas -match '^[1-9][0-9]{0,17}$') { $contas += '=local' }
+    if ($contas -cnotmatch '^[1-9][0-9]{0,17}=[a-z0-9_]{3,40}(,[1-9][0-9]{0,17}=[a-z0-9_]{3,40})*$') {
+        throw 'Confira o ID numerico ou os vinculos.'
+    }
+    $ids = @{}
+    $logins = @{}
+    foreach ($par in $contas.Split(',')) {
+        $idPessoa, $login = $par.Split('=')
+        if ($ids.ContainsKey($idPessoa) -or $logins.ContainsKey($login)) { throw 'Vinculo duplicado.' }
+        $ids[$idPessoa] = $true
+        $logins[$login] = $true
+    }
+    $modelo = (Read-Host 'Modelo local ja instalado no Ollama (Enter para desativar IA)').Trim()
+    if ($modelo -and ($modelo -notmatch '^[a-z0-9.:/_-]+$' -or $modelo -match 'cloud$')) { throw 'Use um modelo local.' }
+    $config = [pscustomobject]@{Pasta=$PSScriptRoot; Java=$java; Senha=$senha; Token=$token; Contas=$contas; Modelo=$modelo}
+}
+$exe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+$acaoTask = New-ScheduledTaskAction -Execute $exe -Argument ('-NoProfile -NonInteractive -WindowStyle Hidden -File "' + $script + '"') -WorkingDirectory $pasta
+$gatilho = New-ScheduledTaskTrigger -AtLogOn -User $identidade.Name
+$usuario = New-ScheduledTaskPrincipal -UserId $identidade.Name -LogonType Interactive -RunLevel Limited
+$opcoes = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 5 -RestartInterval (New-TimeSpan -Minutes 1)
+Stop-CarolTarefa
+if (Get-NetTCPConnection -State Listen -LocalPort 8081 -ErrorAction SilentlyContinue) { throw 'Porta 8081 ocupada. Pare a outra instancia.' }
+$dados = Join-Path $PSScriptRoot 'dados'
+if (Test-Path -LiteralPath $dados) {
+    $backup = Join-Path $pasta ('backup-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+    Copy-Item -LiteralPath $dados -Destination $backup -Recurse
+}
+$config | Export-Clixml -LiteralPath $cfg
+Copy-Item -LiteralPath $pacotes[0].FullName -Destination $jar -Force
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'deploy\executar-windows.ps1') -Destination $script -Force
+Register-ScheduledTask -TaskName $nome -Action $acaoTask -Trigger $gatilho -Principal $usuario -Settings $opcoes -Force | Out-Null
+Start-CarolTarefa

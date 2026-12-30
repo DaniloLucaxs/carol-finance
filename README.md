@@ -163,3 +163,48 @@ A IA é opcional e local. Sem valor numérico, o modelo classifica a pergunta
 em uma lista fechada e o Java só permite a ferramenta de consulta. Com valores,
 pode sugerir um lote. O bot exige revisão para salvar. Se a interpretação não
 for válida, use os comandos. O modelo pode errar a intenção e a categorização.
+
+## Windows 11 • bot em segundo plano
+
+O Agendador de Tarefas inicia o Java no login do usuário. O PC deve ficar
+ligado, conectado, sem suspensão e com a sessão aberta. Pode bloquear a tela.
+O bot fica indisponível antes do login ou após sair da conta.
+
+1. Mantenha o projeto em uma pasta estável e privada. Pare iniciar.ps1 com
+   Ctrl+C e qualquer execução no IntelliJ. Não use dois leitores do mesmo bot.
+2. Na raiz do projeto, abra o Windows PowerShell com seu usuário e JDK 21.
+3. Execute o instalador e informe a senha da API, o token no campo oculto
+   e o ID pessoal obtido com /id. Se já houver duas contas, informe todos
+   os vínculos como em [Telegram](TELEGRAM.md). Para usar IA, configure
+   o Ollama para abrir no login e informe um modelo de ollama list.
+   Enter sem modelo mantém os comandos e botões sem IA.
+
+~~~powershell
+.\windows.ps1 instalar
+~~~
+
+Após o aviso de API ativa, feche o terminal e envie /start, /mes e /ia.
+Repita após reiniciar e entrar no Windows. A verificação HTTP 401 testa
+a proteção da API local na porta 8081. A resposta do Telegram confirma o bot.
+
+~~~powershell
+.\windows.ps1 status
+.\windows.ps1 parar
+.\windows.ps1 iniciar
+.\windows.ps1 instalar -Reconfigurar
+.\windows.ps1 remover
+~~~
+
+Use um comando por vez. Para atualizar, repita instalar após o git pull.
+O instalador compila e testa, para a tarefa anterior, copia dados para
+backup e usa o H2 original da pasta do projeto. A tarefa CarolFinance-<SID>
+usa a conta interativa sem elevação. Em falha com saída diferente de zero,
+o Agendador tenta reiniciar até cinco vezes com intervalo de um minuto.
+Se o cadastro for negado, confira as permissões do Agendador nessa conta.
+
+O diretório %LOCALAPPDATA%\CarolFinance contém o JAR, iniciador, backups
+e config.xml. No Windows o Export-Clixml protege a senha e o token com DPAPI
+do usuário nesta máquina. Os vínculos, caminhos e modelo ficam legíveis.
+Processos da mesma conta podem acessar os segredos. Não compartilhe essa
+pasta. Os backups contêm dados financeiros sem criptografia própria.
+Remover exclui a tarefa, o iniciador, o JAR e config.xml, mantendo dados e backups.
