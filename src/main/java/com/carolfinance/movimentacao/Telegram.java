@@ -76,9 +76,21 @@ class Telegram {
 
     private void poll() {
         long offset = 0;
+        long proximaRevisao = 0;
         long bot = Long.parseLong(token.split(":")[0]);
         while (!Thread.currentThread().isInterrupted()) {
             try {
+                if (System.currentTimeMillis() >= proximaRevisao) {
+                    proximaRevisao = System.currentTimeMillis() + 60000;
+                    for (var conta : contas.entrySet()) {
+                        if (conversa.reservarLembrete(conta.getValue())) {
+                            try {
+                                chamar("sendMessage", Map.of("chat_id",conta.getKey(),"text",
+                                        "💜 Hora da revisão. Veja /semana, /metas e /orcamento. Desative em /lembrete off"));
+                            } catch (IOException ex) { LOG.warn("Falha ao enviar lembrete semanal."); }
+                        }
+                    }
+                }
                 var lote = chamar("getUpdates",Map.of("offset",offset,"timeout",25,"limit",5,
                         "allowed_updates",List.of("message","callback_query")));
                 for (var update : lote) {

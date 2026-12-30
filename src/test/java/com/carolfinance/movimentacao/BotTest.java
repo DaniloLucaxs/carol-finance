@@ -127,4 +127,31 @@ class BotTest {
         assertTrue(confirmar(r).texto().contains("mudou"));
         assertEquals(2,total());
     }
+    @Autowired java.time.Clock clock;
+
+    @Test void dataBrasileiraEConvitePrivado() {
+        assertTrue(enviar("meta 100 31/02/2099 Viagem").texto().contains("data válida"));
+        assertTrue(enviar("meta 100 01/01/2000 Viagem").texto().contains("hoje"));
+        confirmar(enviar("meta 100 01/10/2099 Viagem"));
+        confirmar(enviar("meta 100 01/10/2099 Particular"));
+        db.update("insert into usuarios(login) values ('carol'), ('outro')");
+        var convite = enviar("/convidar carol Viagem").texto().split("\n")[1];
+        assertTrue(bot.processar(1,++n,12,"outro",convite,false).texto().contains("inválido"));
+        assertTrue(bot.processar(1,++n,11,"carol",convite,false).texto().contains("compartilhada"));
+        assertTrue(bot.processar(1,++n,11,"carol",convite,false).texto().contains("inválido"));
+        var resposta = bot.processar(1,++n,11,"carol","guardar 50 Viagem",false);
+        bot.processar(1,++n,11,"carol",resposta.botoes()[0].split("[|]")[1],true);
+        assertFalse(bot.processar(1,++n,11,"carol","metas",false).texto().contains("Particular"));
+        assertTrue(enviar("metas").texto().contains("50.00%"));
+        assertEquals(0,total());
+    }
+
+    @Test void lembreteVoluntario() {
+        assertFalse(bot.reservarLembrete("local"));
+        enviar("/lembrete " + java.time.LocalDate.now(clock).getDayOfWeek().getValue()+" 0");
+        assertTrue(bot.reservarLembrete("local"));
+        assertFalse(bot.reservarLembrete("local"));
+        enviar("/lembrete off");
+        assertEquals(0,db.queryForObject("select count(*) from lembretes",Integer.class));
+    }
 }

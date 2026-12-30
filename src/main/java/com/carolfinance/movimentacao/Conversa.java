@@ -17,7 +17,7 @@ class Conversa {
     record Resposta(String texto, String... botoes) {}
     private static final String[] MENU = {"💸 Gasto|gasto","💰 Receita|receita","📊 Meu mês|mes",
             "📆 Semana|semana","📋 Extrato|extrato","🏷 Categorias|categorias","💜 Orçamento|orcamento",
-            "🛍 Simular|simular","🎯 Metas|metas","Ajuda|ajuda"};
+            "🛍 Simular|simular","🎯 Metas|metas","🔔 Lembrete|lembrete","Ajuda|ajuda"};
     private static final Pattern ITEM = Pattern.compile(
             "(?iu)^(gastei|paguei|recebi|gasto|receita)\\s+(?:r\\$\\s*)?([0-9.,]+)\\s+(?:(?:de|na|no|com)\\s+)?(.+)$");
     private final MovimentacaoService movimentos;
@@ -91,7 +91,7 @@ class Conversa {
                 case "gasto" -> "Quanto e com o quê? Exemplo: 35 Uber ou 35 Uber / Transporte";
                 case "receita" -> "Quanto e de onde? Exemplo: 3000 Salário / Trabalho";
                 case "limite" -> "Qual será o teto de gastos deste mês? Exemplo: 2000";
-                case "meta" -> "Envie valor, data e nome. Exemplo: 10000 2027-10-01 Viagem";
+                case "meta" -> "Envie valor, data e nome. Exemplo: 10000 01/10/2027 Viagem";
                 case "guardar" -> "Quanto e para qual meta? Exemplo: 100 Viagem";
                 default -> "Qual o preço à vista? Exemplo: 300";
             });
@@ -110,12 +110,32 @@ class Conversa {
         if (texto.isBlank() || texto.length() > 700) return voltar("Envie uma mensagem curta.");
         String cmd = texto.strip().toLowerCase(Locale.ROOT).replaceFirst("^/", "");
         if (cmd.equals("cancelar") || cmd.equals("menu") || cmd.equals("start")) limpar(bot, remetente);
+        if (cmd.startsWith("lembrete ")) {
+            if (cmd.equals("lembrete off")) {
+                db.update("delete from lembretes where usuario=?",usuario);
+                return voltar("Lembretes desativados.");
+            }
+            if (!cmd.matches("lembrete [1-7] ([0-9]|1[0-9]|2[0-3])")) return consultar(usuario,"lembrete",hoje);
+            var args = cmd.split(" ");
+            int dia = Integer.parseInt(args[1]), hora = Integer.parseInt(args[2]);
+            if (db.update("update lembretes set dia=?,hora=? where usuario=?",dia,hora,usuario)==0)
+                db.update("insert into lembretes(usuario,dia,hora) values(?,?,?)",usuario,dia,hora);
+            return voltar("Revisão semanal ativada. Para parar, /lembrete off");
+        }
         var consulta = consultar(usuario, cmd, hoje);
         if (consulta != null) return consulta;
         if (clique) return voltar("Abra o menu atualizado.");
         if (cmd.matches(".*(fatura|transferência|transferencia|parcelad|parcelas).*"))
             return voltar("Para evitar duplicidade, não registro faturas, transferências ou parcelas pelo chat.");
         try {
+            if (cmd.startsWith("convidar ")) {
+                var partes = cmd.split("\\s+",3);
+                return voltar(partes.length==3 ? planos.convite(usuario,partes[1],partes[2]) : "Use /convidar carol Viagem");
+            }
+            if (cmd.startsWith("aceitar ")) {
+                try { return voltar(planos.aceitar(usuario,UUID.fromString(cmd.substring(8)))); }
+                catch (IllegalArgumentException ex) { return voltar("Convite inválido."); }
+            }
             Proposta p = null;
             if (cmd.startsWith("simular ")) {
                 var s = planos.simular(usuario, YearMonth.from(hoje), Interpretador.dinheiro(cmd.substring(8).strip()));
@@ -128,7 +148,9 @@ class Conversa {
             } else if (cmd.startsWith("meta ")) {
                 var partes = texto.strip().replaceFirst("^/", "").split("\\s+", 4);
                 if (partes.length != 4 || partes[3].length()>100) return consultar(usuario,"metas",hoje);
-                var prazo = LocalDate.parse(partes[2]);
+                var prazo = partes[2].contains("/") ? LocalDate.parse(partes[2],
+                        java.time.format.DateTimeFormatter.ofPattern("dd/MM/uuuu")
+                                .withResolverStyle(java.time.format.ResolverStyle.STRICT)) : LocalDate.parse(partes[2]);
                 if (prazo.isBefore(hoje)) return voltar("Informe um prazo a partir de hoje.");
                 p = new Proposta(null, Interpretador.dinheiro(partes[1]), partes[3], prazo, null);
             } else if (cmd.startsWith("guardar ")) {
@@ -150,8 +172,19 @@ class Conversa {
             }
             return revisar(bot, remetente, usuario, p, hoje);
         } catch (IllegalArgumentException | ArithmeticException | DateTimeException ex) {
+            if (cmd.startsWith("meta ")) return voltar("Informe valor e data válida. Exemplo: meta 10000 01/10/2027 Viagem");
             return voltar("Confira o valor e a data. Exemplo: gasto 35,90 Uber");
         }
+    }
+
+    @Transactional
+    public boolean reservarLembrete(String usuario) {
+        var agora = LocalDateTime.now(clock);
+        return db.update("""
+                update lembretes set ultimo=? where usuario=? and dia=? and hora<=?
+                and (ultimo is null or ultimo<?)
+                """, agora.toLocalDate(), usuario, agora.getDayOfWeek().getValue(),
+                agora.getHour(), agora.toLocalDate())==1;
     }
 
     private Proposta interpretar(String texto, LocalDate hoje) {
@@ -224,8 +257,10 @@ class Conversa {
                     gasto 50 Mercado; gasto 20 Lanche
                     limite 2000
                     simular 300
-                    meta 10000 2027-10-01 Viagem
+                    meta 10000 01/10/2027 Viagem
                     guardar 100 Viagem
+                    /convidar carol Viagem
+                    /lembrete
 
                     Você pode acrescentar ontem no fim de um lançamento. Não envie dados bancários.""");
             case "mes","mês","saldo","semana" -> {
@@ -253,6 +288,8 @@ class Conversa {
                 yield new Resposta("💜 " + mes + "\nLimite  " + brl(r.limite()) + "\nDisponível  " + brl(r.disponivel()) +
                         "\nPor dia  " + brl(r.mediaDiaria()), "Ajustar limite|limite","Simular|simular","Menu|menu");
             }
+            case "lembrete" -> new Resposta("Revisão semanal em horário de Brasília. Envie /lembrete 7 19 (segunda=1, domingo=7, hora de 0 a 23).",
+                    "Domingo às 19h|lembrete 7 19","Desativar|lembrete off","Menu|menu");
             case "metas" -> {
                 var t = new StringBuilder("🎯 Minhas metas");
                 planos.metas(u).forEach(m -> t.append("\n\n").append(m.nome()).append(" • ").append(m.percentual())

@@ -89,7 +89,7 @@ class PlanejamentoService {
         String sql = """
                 select m.id, m.nome, m.alvo, m.prazo, coalesce(sum(c.valor),0) acumulado
                 from metas m left join contribuicoes c on c.meta=m.id
-                where m.usuario=?
+                where (m.usuario=? or m.parceiro=?)
                 """ + (id == null ? "" : " and m.id=? ") + """
                 group by m.id, m.nome, m.alvo, m.prazo order by m.prazo, m.id
                 """;
@@ -107,22 +107,46 @@ class PlanejamentoService {
                     : restante.divide(BigDecimal.valueOf(Math.max(1, meses)), 2, RoundingMode.UP);
             return new Meta(rs.getObject("id", UUID.class), rs.getString("nome"), alvo, prazo,
                     acumulado, restante, percentual, mensal, atingida ? "ATINGIDA" : vencida ? "VENCIDA" : "ATIVA");
-        }, id == null ? new Object[]{usuario} : new Object[]{usuario, id});
+        }, id == null ? new Object[]{usuario,usuario} : new Object[]{usuario,usuario,id});
     }
 
     @Transactional
     public Meta contribuir(String usuario, UUID id, UUID chave, BigDecimal valor) {
-        if (jdbc.queryForList("select id from metas where usuario=? and id=? for update", usuario, id).isEmpty()) {
+        if (jdbc.queryForList("select id from metas where (usuario=? or parceiro=?) and id=? for update", usuario, usuario, id).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         var atual = meta(usuario, id);
-        var anterior = jdbc.queryForList("select valor from contribuicoes where meta=? and chave=?",
-                BigDecimal.class, id, chave);
+        var anterior = jdbc.queryForList("select valor from contribuicoes where meta=? and chave=? and autor=?",
+                BigDecimal.class, id, chave, usuario);
         if (!anterior.isEmpty() && anterior.getFirst().compareTo(valor) == 0) return atual;
-        if (!anterior.isEmpty() || valor.compareTo(atual.restante()) > 0) {
+        if (!jdbc.queryForList("select chave from contribuicoes where meta=? and chave=?",id,chave).isEmpty() || valor.compareTo(atual.restante()) > 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT);
         }
-        jdbc.update("insert into contribuicoes(meta, chave, valor) values (?,?,?)", id, chave, valor);
+        jdbc.update("insert into contribuicoes(meta, chave, valor, autor) values (?,?,?,?)", id, chave, valor, usuario);
         return meta(usuario, id);
+    }
+
+    @Transactional
+    public String convite(String usuario, String destinatario, String nome) {
+        var lista = metas(usuario).stream().filter(m -> m.nome().equalsIgnoreCase(nome)).toList();
+        if (lista.size()!=1 || usuario.equals(destinatario) ||
+                jdbc.queryForList("select login from usuarios where login=?", destinatario).isEmpty())
+            return "Confira a conta e o nome único da meta.";
+        var id = lista.getFirst().id();
+        if (jdbc.update("""
+                update metas set convidado=?, validade=?
+                where id=? and usuario=? and parceiro is null
+                """, destinatario, OffsetDateTime.now(clock).plusHours(24), id, usuario)!=1)
+            return "Só o titular de uma meta individual pode convidar.";
+        return "Envie à pessoa este comando, válido por 24 horas. Ela poderá ver e contribuir apenas nesta meta.\n/aceitar " + id;
+    }
+
+    @Transactional
+    public String aceitar(String usuario, UUID id) {
+        int n = jdbc.update("""
+                update metas set parceiro=?, convidado=null, validade=null
+                where id=? and convidado=? and validade>? and parceiro is null
+                """, usuario, id, usuario, OffsetDateTime.now(clock));
+        return n==1 ? "Meta compartilhada. Consulte /metas." : "Convite inválido ou expirado.";
     }
 }
