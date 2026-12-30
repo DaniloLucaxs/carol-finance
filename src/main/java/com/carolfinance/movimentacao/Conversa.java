@@ -17,7 +17,7 @@ class Conversa {
     record Resposta(String texto, String... botoes) {}
     private static final String[] MENU = {"💸 Gasto|gasto","💰 Receita|receita","📊 Meu mês|mes",
             "📆 Semana|semana","📋 Extrato|extrato","🏷 Categorias|categorias","💜 Orçamento|orcamento",
-            "🛍 Simular|simular","🎯 Metas|metas","🔔 Lembrete|lembrete","Ajuda|ajuda"};
+            "🛍 Simular|simular","🎯 Metas|metas","🔔 Lembrete|lembrete","📈 Relatório|relatorio","Ajuda|ajuda"};
     private static final Pattern ITEM = Pattern.compile(
             "(?iu)^(gastei|paguei|recebi|gasto|receita)\\s+(?:r\\$\\s*)?([0-9.,]+)\\s+(?:(?:de|na|no|com)\\s+)?(.+)$");
     private final MovimentacaoService movimentos;
@@ -27,9 +27,11 @@ class Conversa {
     private final Validator validator;
     private final Interpretador ia;
     private final Clock clock;
+    private final Relatorios relatorios;
 
     Conversa(MovimentacaoService movimentos, PlanejamentoService planos, JdbcTemplate db,
-             ObjectMapper json, Validator validator, Interpretador ia, Clock clock) {
+             ObjectMapper json, Validator validator, Interpretador ia, Clock clock, Relatorios relatorios) {
+        this.relatorios = relatorios;
         this.movimentos = movimentos;
         this.planos = planos;
         this.db = db;
@@ -122,6 +124,22 @@ class Conversa {
                 db.update("insert into lembretes(usuario,dia,hora) values(?,?,?)",usuario,dia,hora);
             return voltar("Revisão semanal ativada. Para parar, /lembrete off");
         }
+        if (cmd.equals("relatorio")) return new Resposta("Qual período? Para filtrar use /relatorio mes Uber.",
+                "Hoje|relatorio dia","7 dias|relatorio semana","Mês|relatorio mes","Menu|menu");
+        if (cmd.startsWith("relatorio ")) {
+            var partes = cmd.split("\\s+",3);
+            if (!Set.of("dia","semana","mes").contains(partes[1])) return voltar("Use /relatorio mes Uber");
+            var r = relatorios.gerar(usuario,hoje,partes[1],partes.length==3 ? partes[2] : "");
+            var t = new StringBuilder("📈 " + r.inicio()+" a "+r.fim());
+            t.append("\nReceitas ").append(brl(r.receitas())).append("\nDespesas ").append(brl(r.despesas()))
+                    .append("\nSaldo ").append(brl(r.saldo())).append("\nGastos no período anterior ").append(brl(r.despesasAnteriores()));
+            if (r.maior()!=null) t.append("\nMaior gasto • ").append(r.maior().descricao()).append(" ").append(brl(r.maior().valor()));
+            for (var grupo : List.of(r.categorias(),r.pagamentos(),r.prioridades())) {
+                t.append("\n");
+                grupo.forEach((k,v)->t.append("\n").append(k).append(" • ").append(brl(v)));
+            }
+            return voltar(t.toString());
+        }
         var consulta = consultar(usuario, cmd, hoje);
         if (consulta != null) return consulta;
         if (clique) return voltar("Abra o menu atualizado.");
@@ -173,7 +191,7 @@ class Conversa {
             return revisar(bot, remetente, usuario, p, hoje);
         } catch (IllegalArgumentException | ArithmeticException | DateTimeException ex) {
             if (cmd.startsWith("meta ")) return voltar("Informe valor e data válida. Exemplo: meta 10000 01/10/2027 Viagem");
-            return voltar("Confira o valor e a data. Exemplo: gasto 35,90 Uber");
+            return voltar("Confira os campos. Exemplo: gasto 35,90 Uber / Transporte / PIX / IMPORTANTE");
         }
     }
 
@@ -194,12 +212,15 @@ class Conversa {
             if (!m.matches() || m.group(3).matches(".*[0-9?].*") || m.group(3).matches("(?iu).*(amanhã|semana passada|anteontem).*")) return null;
             var tipo = m.group(1).toLowerCase(Locale.ROOT).startsWith("rec") ? Tipo.RECEITA : Tipo.DESPESA;
             var data = m.group(3).matches("(?iu).* ontem$") ? hoje.minusDays(1) : hoje;
-            var campos = m.group(3).replaceFirst("(?iu) (ontem|hoje)$","").split("/",2);
+            var campos = m.group(3).replaceFirst("(?iu) (ontem|hoje)$","").split("/",-1);
+            if (campos.length>4) return null;
             String nome = campos[0].strip();
-            String categoria = campos.length==2 ? campos[1].strip() :
+            String categoria = campos.length>=2 ? campos[1].strip() :
                     nome.matches("(?iu).*(uber|taxi|ônibus).*") ? "Transporte" :
                     nome.matches("(?iu).*(mercado|lanche|almoço).*") ? "Alimentação" : "Outros";
-            itens.add(new NovaMovimentacao(nome, tipo, Interpretador.dinheiro(m.group(2)), categoria, data));
+            itens.add(new NovaMovimentacao(nome, tipo, Interpretador.dinheiro(m.group(2)), categoria, data,
+                    campos.length>=3 ? Pagamento.valueOf(campos[2].strip().toUpperCase(Locale.ROOT)) : null,
+                    campos.length==4 ? Prioridade.valueOf(campos[3].strip().toUpperCase(Locale.ROOT)) : null));
         }
         return Proposta.lote(itens);
     }
@@ -216,7 +237,8 @@ class Conversa {
                 if (i==null || !validator.validate(i).isEmpty() || i.data().isAfter(hoje))
                     return voltar("Confira os dados. Aceito gastos e receitas já realizados.");
                 texto.append("\n").append(i.tipo()).append(" • ").append(brl(i.valor())).append(" • ")
-                        .append(i.descricao()).append(" / ").append(i.categoria()).append(" • ").append(i.data());
+                        .append(i.descricao()).append(" / ").append(i.categoria()).append(" • ").append(i.data())
+                        .append(" • ").append(i.pagamento()).append(" • ").append(i.prioridade());
             }
         } else if (p.valor()!=null) {
             texto.append(p.meta()!=null ? "Aporte em " + p.nome() :
@@ -252,7 +274,7 @@ class Conversa {
             case "start","menu","oi","cancelar" -> new Resposta("💜 Carol Finance\nO que você quer fazer?\n\nEscreva “Gastei 35 no Uber” ou escolha uma opção.", MENU);
             case "gasto","receita","ajuda","help" -> voltar("""
                     Envie um exemplo com seus valores
-                    gasto 35 Uber / Transporte
+                    gasto 35 Uber / Transporte / PIX / IMPORTANTE
                     recebi 2000 Salário / Trabalho
                     gasto 50 Mercado; gasto 20 Lanche
                     limite 2000

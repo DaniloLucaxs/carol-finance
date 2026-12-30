@@ -154,4 +154,24 @@ class BotTest {
         enviar("/lembrete off");
         assertEquals(0,db.queryForObject("select count(*) from lembretes",Integer.class));
     }
+    @Test void relatorioFiltraESeparaDespesas() {
+        confirmar(enviar("gasto 35,50 Uber / Transporte / PIX / IMPORTANTE; gasto 20 Lanche"));
+        confirmar(enviar("receita 5000 Salário"));
+        var dados = enviar("/relatorio dia Uber").texto();
+        assertTrue(dados.contains("PIX"));
+        assertTrue(dados.contains("IMPORTANTE"));
+        assertTrue(dados.contains("35,50"));
+        assertFalse(dados.contains("Lanche"));
+        assertTrue(enviar("/relatorio semana").texto().contains("55,50"));
+    }
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="TESTE_OLLAMA",matches=".+")
+    void modeloRealConsultaSemGravar() {
+        var modelo = new Interpretador(json,System.getenv("TESTE_OLLAMA"));
+        var f = modelo.entender("Consulte meu saldo do mês atual",java.time.LocalDate.now(clock));
+        assertNotNull(f);
+        assertEquals("mes",f.consulta);
+        assertEquals(0,total());
+    }
 }

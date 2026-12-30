@@ -17,6 +17,10 @@ class Movimentacao {
     private BigDecimal valor;
     private String categoria;
     private LocalDate data;
+    @Enumerated(EnumType.STRING)
+    private Pagamento pagamento;
+    @Enumerated(EnumType.STRING)
+    private Prioridade prioridade;
 
     protected Movimentacao() {}
 
@@ -34,12 +38,14 @@ class Movimentacao {
         valor = entrada.valor().setScale(2);
         categoria = entrada.categoria().strip();
         data = entrada.data();
+        pagamento = entrada.pagamento();
+        prioridade = entrada.prioridade();
     }
 
     Tipo tipo() { return tipo; }
     BigDecimal valor() { return valor; }
 
     MovimentacaoResposta resposta() {
-        return new MovimentacaoResposta(id, descricao, tipo, valor, categoria, data);
+        return new MovimentacaoResposta(id, descricao, tipo, valor, categoria, data, pagamento, prioridade);
     }
 }
