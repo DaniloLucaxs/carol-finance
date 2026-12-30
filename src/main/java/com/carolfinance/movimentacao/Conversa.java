@@ -145,6 +145,13 @@ class Conversa {
             }
             return voltar(t.toString());
         }
+        if (cmd.equals("ia")) {
+            if (!ia.ativo()) return voltar("IA desativada. Defina CAROL_MODELO no servidor e reinicie.");
+            var teste = ia.entender("Consulte meu saldo do mês atual",hoje);
+            return voltar(teste!=null && "mes".equals(teste.consulta)
+                    ? "✅ Ollama respondeu e selecionou a consulta mensal. Nenhum dado financeiro foi enviado."
+                    : "A consulta de teste falhou. Confira o Ollama e o modelo. Os comandos seguem disponíveis.");
+        }
         if (cmd.equals("configurar") || cmd.equals("perfil"))
             return new Resposta(Agenda.GUIA,"Renda|renda","Teto mensal|limite","Fixas|fixa","Cartão|parcelar",
                     "Agenda|agenda","Lembrete|lembrete","Menu|menu");
@@ -154,7 +161,7 @@ class Conversa {
                 var referencia = cmd.equals("agenda") ? YearMonth.from(hoje) : YearMonth.parse(cmd.substring(7));
                 return new Resposta(agenda.consultar(usuario,referencia),"Configurar|configurar","Menu|menu");
             }
-            if (Set.of("renda","teto","fixa","parcelar","transferir","pagar","remover").contains(operacao)) {
+            if (Set.of("prioridade","renda","teto","fixa","parcelar","transferir","pagar","remover").contains(operacao)) {
                 var acao = agenda.preparar(usuario,cmd,hoje);
                 return revisar(bot,remetente,usuario,new Proposta(null,null,null,null,null,acao),hoje);
             }
@@ -206,7 +213,7 @@ class Conversa {
                 p = new Proposta(null, Interpretador.dinheiro(partes[1]), meta.nome(), hoje, meta.id());
                 if (p.valor().compareTo(meta.restante())>0) return voltar("Faltam só " + brl(meta.restante()));
             } else {
-                p = interpretar(texto.strip().replaceFirst("^/", ""), hoje);
+                p = interpretar(usuario,texto.strip().replaceFirst("^/", ""), hoje);
                 if (p == null) {
                     var resposta = ia.entender(texto, hoje);
                     if (resposta == null) return consultar(usuario, "ajuda", hoje);
@@ -231,7 +238,7 @@ class Conversa {
                 agora.getHour(), agora.toLocalDate())==1;
     }
 
-    private Proposta interpretar(String texto, LocalDate hoje) {
+    private Proposta interpretar(String usuario, String texto, LocalDate hoje) {
         var itens = new ArrayList<NovaMovimentacao>();
         for (String linha : texto.split("[;\\n]", -1)) {
             var m = ITEM.matcher(linha.strip());
@@ -246,7 +253,7 @@ class Conversa {
                     nome.matches("(?iu).*(mercado|lanche|almoço).*") ? "Alimentação" : "Outros";
             itens.add(new NovaMovimentacao(nome, tipo, Interpretador.dinheiro(m.group(2)), categoria, data,
                     campos.length>=3 ? Pagamento.valueOf(campos[2].strip().toUpperCase(Locale.ROOT)) : null,
-                    campos.length==4 ? Prioridade.valueOf(campos[3].strip().toUpperCase(Locale.ROOT)) : null));
+                    campos.length==4 ? Prioridade.valueOf(campos[3].strip().toUpperCase(Locale.ROOT)) : tipo==Tipo.DESPESA ? agenda.preferencia(usuario,categoria) : null));
         }
         return Proposta.lote(itens);
     }
@@ -311,6 +318,8 @@ class Conversa {
                     guardar 100 Viagem
                     /convidar carol Viagem
                     /lembrete
+                    /configurar
+                    /ia
 
                     Você pode acrescentar ontem no fim de um lançamento. Não envie dados bancários.""");
             case "mes","mês","saldo","semana" -> {

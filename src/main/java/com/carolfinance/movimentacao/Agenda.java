@@ -32,6 +32,7 @@ class Agenda {
             🗓 Planejamento • exemplos
             /renda 3000
             /teto 400 Transporte
+            /prioridade essencial Moradia
             /fixa 900 12 10/01/2027 Banco Aluguel
             /parcelar 1000 3 10/01/2027 Roxo Celular
             /agenda 2027-01
@@ -62,6 +63,12 @@ class Agenda {
             if (p==null) throw new IllegalArgumentException();
             return new Acao(a[0],p.valor(),p.conta(),p.descricao(),p.vencimento(),1,p.id());
         }
+        if (a[0].equals("prioridade") && a.length>=3) {
+            String categoria = cmd.split("\\s+",3)[2];
+            if (categoria.length()>60) throw new IllegalArgumentException();
+            var prioridade = Prioridade.valueOf(a[1].toUpperCase(Locale.ROOT));
+            return new Acao("prioridade",null,prioridade.name(),categoria,hoje,1,0);
+        }
         var valor = Interpretador.dinheiro(a[1]);
         if (a[0].equals("renda") && a.length==2)
             return new Acao("renda",valor,"","mensal prevista",hoje,1,0);
@@ -83,6 +90,7 @@ class Agenda {
     }
 
     String revisar(Acao a) {
+        if (a.tipo().equals("prioridade")) return "Novos gastos em "+a.nome()+" • "+a.conta();
         var detalhe = switch (a.tipo()) {
             case "fixa" -> " por mês durante "+a.vezes()+" mês(es)";
             case "parcelar" -> " no total em "+a.vezes()+"x sem juros";
@@ -107,6 +115,10 @@ class Agenda {
     @Transactional
     public String executar(String u, Acao a, UUID chave, LocalDate hoje) {
         switch (a.tipo()) {
+            case "prioridade" -> {
+                db.update("delete from preferencias where usuario=? and categoria=?",u,a.nome());
+                db.update("insert into preferencias(usuario,categoria,prioridade) values(?,?,?)",u,a.nome(),a.conta());
+            }
             case "renda" -> db.update("update usuarios set renda_prevista=? where login=?",a.valor(),u);
             case "teto" -> {
                 db.update("delete from tetos where usuario=? and categoria=?",u,a.nome());
@@ -139,6 +151,12 @@ class Agenda {
             default -> throw new IllegalArgumentException();
         }
         return "✅ Salvo. Confira /agenda "+YearMonth.from(a.dia());
+    }
+
+    Prioridade preferencia(String u, String categoria) {
+        return db.queryForList("select prioridade from preferencias where usuario=? and categoria=?",
+                String.class,u,categoria.toLowerCase(Locale.ROOT)).stream().findFirst()
+                .map(Prioridade::valueOf).orElse(Prioridade.REVISAR);
     }
 
     private List<Parcela> abertas(String u, YearMonth mes) {

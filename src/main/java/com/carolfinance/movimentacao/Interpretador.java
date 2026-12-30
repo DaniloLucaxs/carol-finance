@@ -61,6 +61,8 @@ class Interpretador {
         }
     }
 
+    boolean ativo() { return !modelo.isBlank(); }
+
     Ferramentas entender(String texto, LocalDate hoje) {
         if (modelo.isBlank()) return null;
         try {

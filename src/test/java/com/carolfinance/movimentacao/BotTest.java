@@ -210,4 +210,13 @@ class BotTest {
         assertEquals(2,db.queryForObject("select count(*) from previsoes",Integer.class));
         assertTrue(enviar("/parcelar 0,01 2 01/10/2099 Banco Compra").texto().contains("Confira os campos"));
     }
+    @Test void preferenciasIndividuaisESemDependenciaDoModelo() {
+        assertTrue(enviar("/ia").texto().contains("desativada"));
+        confirmar(enviar("/prioridade essencial Transporte"));
+        assertTrue(enviar("gasto 35 Uber").texto().contains("ESSENCIAL"));
+        assertTrue(enviar("gasto 35 Uber / Transporte / PIX / AJUSTAVEL").texto().contains("AJUSTAVEL"));
+        db.update("insert into usuarios(login) values ('outro')");
+        assertTrue(bot.processar(1,++n,12,"outro","gasto 35 Uber",false).texto().contains("REVISAR"));
+        assertEquals(0,total());
+    }
 }
