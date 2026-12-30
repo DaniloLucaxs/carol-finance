@@ -101,3 +101,52 @@ conversacional longa. Se o modelo falhar, use os exemplos do menu.
   A confirmação de entrega ao chat pode se perder caso o processo pare.
 - Os testes usam um H2 isolado, servidores HTTP simulados e nenhuma conta
   real. Rode `.\mvnw.cmd clean verify`.
+
+## Configuração gradual e relatórios
+
+Envie /configurar. Use valores fictícios e substitua as datas por vencimentos
+a partir de hoje. A renda mensal é uma previsão. Registre a receita efetiva
+separadamente. Os tetos de categoria se repetem até serem substituídos.
+Cada mudança financeira abaixo mostra uma prévia antes da gravação.
+
+| Mensagem | Resultado |
+| --- | --- |
+| /renda 3000 | Renda prevista mensal |
+| /teto 500 Transporte | Compara a categoria com o teto em /agenda |
+| /prioridade essencial Transporte | Sugere ESSENCIAL em novos gastos dessa categoria interpretados pelos comandos |
+| gasto 35 Uber / Transporte / PIX / IMPORTANTE | Define forma e prioridade explicitamente |
+| /relatorio mes Uber | Filtra descrição ou categoria, compara despesas e mostra o maior gasto |
+| /relatorio semana | Últimos sete dias contra os sete anteriores |
+| /relatorio dia | Hoje contra ontem |
+| /fixa 900 12 10/01/2027 Banco Aluguel | Doze previsões de R$ 900 cada |
+| /parcelar 100 3 31/01/2027 Roxo Curso | R$ 33,34, R$ 33,33 e R$ 33,33 no dia 31 ou último dia do mês |
+| /agenda 2027-01 | Previsões abertas, subtotal por cartão, transferências, gasto realizado e projeção |
+| /pagar 1 | Registra hoje uma despesa referente à previsão 1 e retira a pendência |
+| /remover 1 | Exclui apenas uma previsão em aberto |
+| /transferir 100 Banco Carteira | Registra transferência própria sem gerar receita nem consumo |
+| /simular 100 3 | Simula parcelas a partir deste mês sem gravar |
+| /ia | Testa a ferramenta de consulta com uma frase fixa sem dados da conta |
+
+Use PIX, DINHEIRO, DEBITO, CREDITO, BOLETO ou NAO_INFORMADO e ESSENCIAL,
+IMPORTANTE, AJUSTAVEL ou REVISAR. A preferência pode ser substituída no
+lançamento. A agenda usa apelidos, nunca números de contas ou cartões.
+As parcelas usam regime de caixa, sem juros. Não lance de novo como gasto
+nem registre a fatura integral. A exclusão do gasto pela API reabre a previsão.
+A simulação parcelada deduz pendências e o aporte mensal sugerido integral
+de cada meta ativa, inclusive compartilhada. Meses sem orçamento ficam
+sem estimativa de sobra. /simular com um só valor compara apenas com o teto.
+
+## Meta em dupla e revisão semanal
+
+Depois de cadastrar as duas contas e conferir os vínculos, crie a meta
+com /meta 10000 01/10/2027 Viagem. O formato ISO também funciona.
+Use /convidar carol Viagem e encaminhe em privado o comando /aceitar gerado.
+Só o login indicado consegue aceitar, uma vez em 24 horas. Confira o login
+antes de convidar. Ambos acompanham o total e usam /guardar 100 Viagem.
+As outras metas e o extrato continuam privados. Ainda não há botão para
+desvincular uma dupla depois do aceite.
+
+Ative /lembrete 7 19 para domingo às 19h de Brasília ou escolha dia de 1
+(segunda) a 7 e hora de 0 a 23. /lembrete off desativa. O envio é tentado
+uma vez no dia, após a hora marcada, com bot conectado. Uma falha de envio
+pode perder o aviso daquela semana. Nenhum saldo é enviado no lembrete.

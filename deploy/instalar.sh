@@ -6,6 +6,7 @@ java_version=$(/usr/bin/java -version 2>&1)
 [[ $java_version == *'version "21.'* ]] || { echo 'Requer Java 21 em /usr/bin/java'; exit 1; }
 jar=(target/carol-finance-*.jar)
 [[ ${#jar[@]} == 1 && -f ${jar[0]} ]] || { echo 'Execute sh mvnw clean verify primeiro.'; exit 1; }
+systemd-analyze verify "$PWD/deploy/carol-finance.service"
 umask 077
 cfg=/etc/carol-finance/ambiente
 app=/opt/carol-finance

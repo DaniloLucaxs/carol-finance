@@ -127,3 +127,17 @@ arredondamento para cima. Metas vencidas aceitam aportes e mostram aporte
 mensal nulo enquanto incompletas.
 
 [Publicar o bot no servidor](SERVIDOR.md)
+
+## Classificação e comparação
+
+No Postman com a mesma autenticação, use GET
+`/api/relatorios/mes?fim=2026-12-17&busca=Uber`. A busca opcional filtra
+descrição ou categoria. Troque mes por dia ou semana para trocar a janela.
+A comparação mensal usa o mês anterior até o dia equivalente.
+POST e PUT de movimentações aceitam também `"pagamento":"PIX"` e
+`"prioridade":"IMPORTANTE"`. Sem os campos, valem NAO_INFORMADO e REVISAR.
+Veja [comandos e limites do Telegram](TELEGRAM.md) para as opções.
+
+Com Ollama local e o modelo instalado, defina TESTE_OLLAMA com o nome do
+modelo para incluir no Maven a consulta de integração real com dados fictícios.
+Sem a variável, só essa verificação opcional é pulada.
