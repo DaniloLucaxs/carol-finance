@@ -125,3 +125,5 @@ reservado, sem gerar despesa ou transferência. O aporte mensal divide o
 restante pelos meses de calendário incluindo o atual e o do prazo, com
 arredondamento para cima. Metas vencidas aceitam aportes e mostram aporte
 mensal nulo enquanto incompletas.
+
+[Publicar o bot no servidor](SERVIDOR.md)
