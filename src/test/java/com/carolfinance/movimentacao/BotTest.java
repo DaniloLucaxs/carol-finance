@@ -174,4 +174,40 @@ class BotTest {
         assertEquals("mes",f.consulta);
         assertEquals(0,total());
     }
+    @Test void parcelasConservamCentavosESomenteBaixaGeraGasto() {
+        confirmar(enviar("/parcelar 100 3 31/01/2099 Roxo Curso"));
+        assertTrue(enviar("/agenda 2099-01").texto().contains("33,34"));
+        assertTrue(enviar("/agenda 2099-02").texto().contains("28/02/2099"));
+        assertTrue(enviar("/agenda 2099-03").texto().contains("31/03/2099"));
+        assertEquals(new java.math.BigDecimal("100.00"),db.queryForObject(
+                "select sum(valor) from previsoes",java.math.BigDecimal.class));
+        var id = db.queryForObject("select min(id) from previsoes",Long.class);
+        assertEquals(0,total());
+        db.update("insert into usuarios(login) values ('outro')");
+        var negada = bot.processar(1,++n,11,"outro","/pagar "+id,false);
+        assertFalse(negada.texto().contains("curso"));
+        var pagamento = enviar("/pagar "+id);
+        confirmar(pagamento);
+        confirmar(pagamento);
+        assertFalse(enviar("/pagar "+id).texto().contains("curso"));
+        assertEquals(1,total());
+        assertTrue(enviar("/mes").texto().contains("33,34"));
+        assertFalse(enviar("/agenda 2099-01").texto().contains("curso"));
+    }
+
+    @Test void previsaoTransferenciaESimulacaoNaoSaoConsumo() {
+        confirmar(enviar("/renda 3000"));
+        confirmar(enviar("/fixa 100 2 01/10/2099 Banco Internet"));
+        confirmar(enviar("/teto 500 Transporte"));
+        confirmar(enviar("/transferir 200 Banco Carteira"));
+        var previsao = enviar("/agenda 2099-10").texto();
+        assertTrue(previsao.contains("2.900,00"));
+        assertTrue(previsao.contains("500,00"));
+        assertTrue(enviar("/agenda").texto().contains("carteira"));
+        confirmar(enviar("/limite 1000"));
+        assertTrue(enviar("/simular 100 3").texto().contains("966,66"));
+        assertEquals(0,total());
+        assertEquals(2,db.queryForObject("select count(*) from previsoes",Integer.class));
+        assertTrue(enviar("/parcelar 0,01 2 01/10/2099 Banco Compra").texto().contains("Confira os campos"));
+    }
 }

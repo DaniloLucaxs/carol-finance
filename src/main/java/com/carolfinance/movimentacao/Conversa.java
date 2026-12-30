@@ -17,7 +17,7 @@ class Conversa {
     record Resposta(String texto, String... botoes) {}
     private static final String[] MENU = {"💸 Gasto|gasto","💰 Receita|receita","📊 Meu mês|mes",
             "📆 Semana|semana","📋 Extrato|extrato","🏷 Categorias|categorias","💜 Orçamento|orcamento",
-            "🛍 Simular|simular","🎯 Metas|metas","🔔 Lembrete|lembrete","📈 Relatório|relatorio","Ajuda|ajuda"};
+            "🛍 Simular|simular","🎯 Metas|metas","🔔 Lembrete|lembrete","📈 Relatório|relatorio","🗓 Agenda|agenda","Configurar|configurar","Ajuda|ajuda"};
     private static final Pattern ITEM = Pattern.compile(
             "(?iu)^(gastei|paguei|recebi|gasto|receita)\\s+(?:r\\$\\s*)?([0-9.,]+)\\s+(?:(?:de|na|no|com)\\s+)?(.+)$");
     private final MovimentacaoService movimentos;
@@ -28,9 +28,11 @@ class Conversa {
     private final Interpretador ia;
     private final Clock clock;
     private final Relatorios relatorios;
+    private final Agenda agenda;
 
     Conversa(MovimentacaoService movimentos, PlanejamentoService planos, JdbcTemplate db,
-             ObjectMapper json, Validator validator, Interpretador ia, Clock clock, Relatorios relatorios) {
+             ObjectMapper json, Validator validator, Interpretador ia, Clock clock, Relatorios relatorios, Agenda agenda) {
+        this.agenda = agenda;
         this.relatorios = relatorios;
         this.movimentos = movimentos;
         this.planos = planos;
@@ -41,7 +43,7 @@ class Conversa {
         this.clock = clock;
     }
 
-    private static String brl(BigDecimal v) {
+    static String brl(BigDecimal v) {
         return NumberFormat.getCurrencyInstance(Locale.forLanguageTag("pt-BR")).format(v);
     }
 
@@ -86,10 +88,13 @@ class Conversa {
         if (!clique && !modo.isEmpty() && texto.strip().matches("[0-9].*")) {
             texto = modo.getFirst() + " " + texto.strip();
         }
-        if (clique && Set.of("gasto","receita","simular","limite","meta","guardar").contains(texto)) {
+        if (clique && Set.of("gasto","receita","simular","limite","meta","guardar","renda","fixa","parcelar").contains(texto)) {
             db.update("insert into telegram_contexto(bot,remetente,usuario,modo,expira) values(?,?,?,?,?)",
                     bot,remetente,usuario,texto,agora.plusMinutes(10));
             return voltar(switch (texto) {
+                case "fixa" -> "Valor mensal, meses, primeiro vencimento, conta e despesa. Exemplo: 900 12 10/01/2027 Banco Aluguel";
+                case "parcelar" -> "Valor total, parcelas, primeiro vencimento, cartão e compra. Exemplo: 500 3 10/01/2027 Roxo Tênis";
+                case "renda" -> "Qual sua renda mensal prevista? Exemplo: 3000. Não gera receita real.";
                 case "gasto" -> "Quanto e com o quê? Exemplo: 35 Uber ou 35 Uber / Transporte";
                 case "receita" -> "Quanto e de onde? Exemplo: 3000 Salário / Trabalho";
                 case "limite" -> "Qual será o teto de gastos deste mês? Exemplo: 2000";
@@ -140,11 +145,32 @@ class Conversa {
             }
             return voltar(t.toString());
         }
+        if (cmd.equals("configurar") || cmd.equals("perfil"))
+            return new Resposta(Agenda.GUIA,"Renda|renda","Teto mensal|limite","Fixas|fixa","Cartão|parcelar",
+                    "Agenda|agenda","Lembrete|lembrete","Menu|menu");
+        var operacao = cmd.split("\\s+",2)[0];
+        try {
+            if (operacao.equals("agenda")) {
+                var referencia = cmd.equals("agenda") ? YearMonth.from(hoje) : YearMonth.parse(cmd.substring(7));
+                return new Resposta(agenda.consultar(usuario,referencia),"Configurar|configurar","Menu|menu");
+            }
+            if (Set.of("renda","teto","fixa","parcelar","transferir","pagar","remover").contains(operacao)) {
+                var acao = agenda.preparar(usuario,cmd,hoje);
+                return revisar(bot,remetente,usuario,new Proposta(null,null,null,null,null,acao),hoje);
+            }
+            if (cmd.matches("simular [0-9.,]+ [0-9]+")) {
+                var campos = cmd.split(" ");
+                return voltar(agenda.simular(usuario,YearMonth.from(hoje),Interpretador.dinheiro(campos[1]),
+                        Integer.parseInt(campos[2])));
+            }
+        } catch (IllegalArgumentException | ArithmeticException | DateTimeException ex) {
+            return voltar("Confira os campos, o vencimento e o ID em aberto.\n"+Agenda.GUIA);
+        }
         var consulta = consultar(usuario, cmd, hoje);
         if (consulta != null) return consulta;
         if (clique) return voltar("Abra o menu atualizado.");
         if (cmd.matches(".*(fatura|transferência|transferencia|parcelad|parcelas).*"))
-            return voltar("Para evitar duplicidade, não registro faturas, transferências ou parcelas pelo chat.");
+            return voltar("Use /configurar para parcelar ou transferir. Baixe cada parcela em /agenda sem repetir a fatura.");
         try {
             if (cmd.startsWith("convidar ")) {
                 var partes = cmd.split("\\s+",3);
@@ -231,7 +257,8 @@ class Conversa {
 
     private Resposta revisar(long bot, long remetente, String usuario, Proposta p, LocalDate hoje) {
         var texto = new StringBuilder("Confira antes de salvar\n");
-        if (p.itens()!=null) {
+        if (p.acao()!=null) texto.append(agenda.revisar(p.acao()));
+        else if (p.itens()!=null) {
             if (p.itens().isEmpty() || p.itens().size()>8) return voltar("Envie entre 1 e 8 lançamentos.");
             for (var i : p.itens()) {
                 if (i==null || !validator.validate(i).isEmpty() || i.data().isAfter(hoje))
@@ -253,6 +280,7 @@ class Conversa {
     }
 
     private Resposta salvar(long bot, long remetente, String usuario, Proposta p, UUID chave) {
+        if (p.acao()!=null) return voltar(agenda.executar(usuario,p.acao(),chave,LocalDate.now(clock)));
         if (p.itens()!=null) {
             var registros = p.itens().stream().map(i -> movimentos.registrar(usuario,i)).toList();
             db.update("insert into telegram_reversoes(chave,bot,remetente,usuario,registros,expira) values(?,?,?,?,?,?)",
