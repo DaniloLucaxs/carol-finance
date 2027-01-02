@@ -10,6 +10,7 @@ $nome = 'CarolFinance-' + $identidade.User.Value
 $pasta = Join-Path $env:LOCALAPPDATA 'CarolFinance'
 $cfg = Join-Path $pasta 'config.xml'
 $jar = Join-Path $pasta 'carol.jar'
+$launcher = Join-Path $pasta 'CarolFinanceLauncher.exe'
 $script = Join-Path $pasta 'executar-windows.ps1'
 $tarefa = Get-ScheduledTask -TaskName $nome -ErrorAction SilentlyContinue
 
@@ -56,7 +57,7 @@ switch ($Acao) {
             Stop-CarolTarefa
             Unregister-ScheduledTask -TaskName $nome -Confirm:$false
         }
-        foreach ($item in @($cfg,$jar,$script)) {
+        foreach ($item in @($cfg,$jar,$script,$launcher)) {
             if (Test-Path -LiteralPath $item) { Remove-Item -LiteralPath $item }
         }
         Write-Host 'Tarefa removida. Banco e backups preservados.'
@@ -106,8 +107,15 @@ if ((Test-Path -LiteralPath $cfg) -and !$Reconfigurar) {
     if ($modelo -and ($modelo -notmatch '^[a-z0-9.:/_-]+$' -or $modelo -match 'cloud$')) { throw 'Use um modelo local.' }
     $config = [pscustomobject]@{Pasta=$PSScriptRoot; Java=$java; Senha=$senha; Token=$token; Contas=$contas; Modelo=$modelo}
 }
-$exe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-$acaoTask = New-ScheduledTaskAction -Execute $exe -Argument ('-NoProfile -NonInteractive -WindowStyle Hidden -File "' + $script + '"') -WorkingDirectory $pasta
+# Compile antes de interromper a tarefa existente. O Windows Terminal pode
+# abrir uma janela vazia quando powershell.exe e iniciado diretamente.
+$compilador = Join-Path $env:SystemRoot 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
+if (!(Test-Path -LiteralPath $compilador)) { throw 'Compilador do .NET Framework 4 ausente.' }
+$novo = Join-Path $PSScriptRoot 'target\CarolFinanceLauncher.exe'
+$fonte = Join-Path $PSScriptRoot 'deploy\CarolFinanceLauncher.cs'
+& $compilador /nologo /target:winexe /optimize+ "/out:$novo" $fonte
+if ($LASTEXITCODE -ne 0) { throw 'Falha ao compilar o iniciador. A tarefa foi preservada.' }
+$acaoTask = New-ScheduledTaskAction -Execute $launcher -WorkingDirectory $pasta
 $gatilho = New-ScheduledTaskTrigger -AtLogOn -User $identidade.Name
 $usuario = New-ScheduledTaskPrincipal -UserId $identidade.Name -LogonType Interactive -RunLevel Limited
 $opcoes = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 5 -RestartInterval (New-TimeSpan -Minutes 1)
@@ -118,6 +126,7 @@ if (Test-Path -LiteralPath $dados) {
     $backup = Join-Path $pasta ('backup-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
     Copy-Item -LiteralPath $dados -Destination $backup -Recurse
 }
+Copy-Item -LiteralPath $novo -Destination $launcher -Force
 $config | Export-Clixml -LiteralPath $cfg
 Copy-Item -LiteralPath $pacotes[0].FullName -Destination $jar -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'deploy\executar-windows.ps1') -Destination $script -Force

@@ -208,3 +208,13 @@ do usuário nesta máquina. Os vínculos, caminhos e modelo ficam legíveis.
 Processos da mesma conta podem acessar os segredos. Não compartilhe essa
 pasta. Os backups contêm dados financeiros sem criptografia própria.
 Remover exclui a tarefa, o iniciador, o JAR e config.xml, mantendo dados e backups.
+
+### Janela vazia no Windows Terminal
+
+Atualize a branch e execute Ativar-Carol.cmd novamente. O instalador reutiliza
+as credenciais salvas, recompila o iniciador com o compilador do .NET Framework 4
+do Windows e troca a ação agendada. O iniciador usa o subsistema gráfico do
+Windows para executar o PowerShell sem console. Aguarda a saída do processo
+para que o Agendador continue detectando falhas. A janela do instalador pode
+ser fechada após a confirmação da API. Valide com /start no Telegram e
+confira a tarefa com `.\windows.ps1 status`.
