@@ -218,3 +218,19 @@ Windows para executar o PowerShell sem console. Aguarda a saída do processo
 para que o Agendador continue detectando falhas. A janela do instalador pode
 ser fechada após a confirmação da API. Valide com /start no Telegram e
 confira a tarefa com `.\windows.ps1 status`.
+
+### Ativar a IA após instalar o bot no Windows
+
+Na raiz do projeto, execute no PowerShell:
+
+~~~powershell
+.\windows.ps1 ia
+~~~
+
+Se o Ollama estiver ausente, confirme a instalação pelo WinGet com S.
+O comando baixa o qwen2.5:1.5b (cerca de 1 GB além do aplicativo), testa o
+modelo em 127.0.0.1 e reinicia a tarefa com os vínculos e segredos salvos.
+Deixe o Ollama habilitado na inicialização do Windows. Confira /ia no
+Telegram. Perguntas podem ser interpretadas incorretamente. Revise os
+lançamentos antes de confirmar. Para desligar a integração sem remover
+o modelo, execute .\windows.ps1 sem-ia.

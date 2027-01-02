@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('instalar','iniciar','parar','status','remover')]
+    [ValidateSet('instalar','iniciar','parar','status','remover','ia','sem-ia')]
     [string]$Acao = 'instalar',
     [switch]$Reconfigurar
 )
@@ -44,6 +44,38 @@ function Start-CarolTarefa {
 }
 if (!$tarefa -and $Acao -notin @('instalar','remover')) { throw 'Execute .\windows.ps1 instalar primeiro.' }
 switch ($Acao) {
+    { $_ -in @('ia','sem-ia') } {
+        $config = Import-Clixml -LiteralPath $cfg
+        $modelo = ''
+        if ($Acao -eq 'ia') {
+            . (Join-Path $PSScriptRoot 'deploy\ollama.ps1')
+            $modelo = 'qwen2.5:1.5b'
+            Initialize-CarolOllama -Modelo $modelo
+        }
+        $config.Modelo = $modelo
+        $temp = "$cfg.$([guid]::NewGuid()).tmp"
+        $backup = "$temp.bak"
+        try {
+            $config | Export-Clixml -LiteralPath $temp
+            Stop-CarolTarefa
+            try {
+                [IO.File]::Replace($temp,$cfg,$backup)
+                Start-CarolTarefa
+            } catch {
+                $erro = $_
+                if (Test-Path -LiteralPath $backup) {
+                    Stop-CarolTarefa
+                    [IO.File]::Copy($backup,$cfg,$true)
+                }
+                Start-CarolTarefa
+                throw $erro
+            }
+            Remove-Item -LiteralPath $backup -ErrorAction SilentlyContinue
+        } finally {
+            Remove-Item -LiteralPath $temp -ErrorAction SilentlyContinue
+        }
+        return
+    }
     'status' {
         $tarefa | Select-Object TaskName,State
         Get-ScheduledTaskInfo -TaskName $nome | Select-Object LastRunTime,LastTaskResult
