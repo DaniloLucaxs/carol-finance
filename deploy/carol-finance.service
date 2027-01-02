@@ -1,0 +1,24 @@
+[Unit]
+Description=Carol Finance
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=carol-finance
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/carol-finance
+EnvironmentFile=/etc/carol-finance/ambiente
+ExecStart=/usr/bin/java -Xmx512m -jar /opt/carol-finance/app.jar --server.address=127.0.0.1 --server.port=8081
+Restart=on-failure
+RestartSec=15
+TimeoutStopSec=60
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0077
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target
