@@ -150,3 +150,23 @@ Ative /lembrete 7 19 para domingo às 19h de Brasília ou escolha dia de 1
 (segunda) a 7 e hora de 0 a 23. /lembrete off desativa. O envio é tentado
 uma vez no dia, após a hora marcada, com bot conectado. Uma falha de envio
 pode perder o aviso daquela semana. Nenhum saldo é enviado no lembrete.
+
+### Ativar a Carol pelo Windows com o bot já instalado
+
+Use somente dados fictícios e avise a Carol antes de cadastrar. O administrador
+do computador pode ler o banco e os backups. A separação vale nas consultas do bot.
+
+
+Com a tarefa em execução, use na raiz do projeto:
+
+~~~powershell
+.\windows.ps1 carol
+~~~
+
+Informe o ID pessoal retornado pelo comando /id no privado do bot dela e
+confirme com S. Não use o código de login do Telegram. O comando cria a conta
+carol na API local com uma senha aleatória descartada, preserva os vínculos
+anteriores e reinicia a tarefa. Ela acessa pelo Telegram. O cadastro não
+compartilha o extrato nem as metas. Peça que ela valide /start e /mes.
+O comando recusa associar uma conta existente sem vínculo. Se o reinício
+falhar após o cadastro, a conta pode existir sem acesso pelo Telegram.

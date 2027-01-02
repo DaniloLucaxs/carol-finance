@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('instalar','iniciar','parar','status','remover','ia','sem-ia')]
+    [ValidateSet('instalar','iniciar','parar','status','remover','ia','sem-ia','carol')]
     [string]$Acao = 'instalar',
     [switch]$Reconfigurar
 )
@@ -44,15 +44,21 @@ function Start-CarolTarefa {
 }
 if (!$tarefa -and $Acao -notin @('instalar','remover')) { throw 'Execute .\windows.ps1 instalar primeiro.' }
 switch ($Acao) {
-    { $_ -in @('ia','sem-ia') } {
+    { $_ -in @('ia','sem-ia','carol') } {
         $config = Import-Clixml -LiteralPath $cfg
-        $modelo = ''
-        if ($Acao -eq 'ia') {
+        if ($Acao -eq 'carol') {
+            if ($tarefa.State -ne 'Running' -or !(Test-CarolApi)) {
+                throw 'Inicie o bot antes com .\windows.ps1 iniciar'
+            }
+            . (Join-Path $PSScriptRoot 'deploy\carol.ps1')
+            if (!(Add-CarolTelegram -Config $config)) { return }
+        } elseif ($Acao -eq 'ia') {
             . (Join-Path $PSScriptRoot 'deploy\ollama.ps1')
-            $modelo = 'qwen2.5:1.5b'
-            Initialize-CarolOllama -Modelo $modelo
+            Initialize-CarolOllama -Modelo 'qwen2.5:1.5b'
+            $config.Modelo = 'qwen2.5:1.5b'
+        } else {
+            $config.Modelo = ''
         }
-        $config.Modelo = $modelo
         $temp = "$cfg.$([guid]::NewGuid()).tmp"
         $backup = "$temp.bak"
         try {
@@ -70,6 +76,7 @@ switch ($Acao) {
                 Start-CarolTarefa
                 throw $erro
             }
+            if ($Acao -eq 'carol') { Write-Host 'Carol vinculada. Peca para ela enviar /start e /mes no privado do bot.' }
             Remove-Item -LiteralPath $backup -ErrorAction SilentlyContinue
         } finally {
             Remove-Item -LiteralPath $temp -ErrorAction SilentlyContinue
