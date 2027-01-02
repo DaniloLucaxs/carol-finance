@@ -47,3 +47,24 @@ o JAR e dados da mesma cópia com cp -a nos caminhos originais e inicie o servi�
 Confirme o resumo. Restauração perde alterações posteriores à cópia.
 O procedimento cobre H2. PostgreSQL exige backup próprio. Verifique espaço
 das cópias e dos pacotes carol-* no diretório de ubuntu após as atualizações.
+
+## Verificar vagas em São Paulo
+
+Abra Consultar-Oracle.cmd na pasta do projeto. Ele mostra e copia o conteúdo
+de deploy/capacidade.sh e abre a Oracle. No console autenticado, abra Cloud
+Shell, cole com Ctrl+Shift+V e pressione Enter. O script usa a sessão do
+Cloud Shell e solicita três relatórios de capacidade. Não envia credenciais
+ao computador local, não reserva vaga e não cria máquinas.
+
+- AVAILABLE indica oferta no momento da consulta. Confira a cota disponível
+  e a elegibilidade Always Free da imagem e da máquina antes de criar.
+- OUT_OF_HOST_CAPACITY indica falta de capacidade naquele momento.
+- HARDWARE_NOT_SUPPORTED ou uma falha do comando exige conferir o console.
+  Nem todas as configurações ou contas permitem gerar relatório.
+
+Para usar o Windows enquanto espera, pare o bot manual, abra Ativar-Carol.cmd
+e siga os passos do [README](README.md). O programa de instalação precisa
+de JDK 21, PowerShell e internet. O bot continua rodando com o terminal
+fechado enquanto sua sessão estiver conectada e o computador acordado.
+Antes da migração, remova a tarefa com `.\windows.ps1 remover` para
+impedir que volte no próximo login e dispute o Telegram com a VM.
