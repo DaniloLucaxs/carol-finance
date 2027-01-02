@@ -1,5 +1,5 @@
 function Add-CarolTelegram {
-    param($Config)
+    param($Config, [switch]$Retomar)
     Write-Warning "Somente testes com valores ficticios. O administrador do PC pode ler o banco. Avise a Carol antes de continuar."
     $idCarol = (Read-Host 'ID numerico que o @CarolFinanceBot devolveu a Carol com /id (nunca o codigo de login)').Trim()
     if ($idCarol -notmatch '^[1-9][0-9]{6,14}$') {
@@ -8,12 +8,18 @@ function Add-CarolTelegram {
     foreach ($par in $Config.Contas.Split(',')) {
         $numero, $login = $par.Trim().Split('=')
         if ($login -eq 'carol' -and $numero -eq $idCarol) {
-            Write-Host 'Vinculo ja configurado. Peca para ela testar /start.'
+            Write-Host 'Vinculo ja salvo. Se o bot nao responder, reinicie o Windows e entre na sua conta.'
             return $false
         }
         if ($numero -eq $idCarol -or $login -eq 'carol') {
             throw 'ID ou conta ja vinculados. Nenhum acesso foi alterado.'
         }
+    }
+    if ($Retomar) {
+        Write-Warning 'Use somente se o cadastro de carol foi interrompido depois de criar a conta. O ID informado tera acesso aos dados dessa conta.'
+        if ((Read-Host "Vincular a conta carol ja criada ao ID $idCarol para testes? [S/N]") -ne 'S') { return $false }
+        $Config.Contas += ",$idCarol=carol"
+        return $true
     }
     if ((Read-Host "Autorizar apenas para testes o ID $idCarol para a conta separada carol? [S/N]") -ne 'S') { return $false }
     $base = 'http://127.0.0.1:8081/api'

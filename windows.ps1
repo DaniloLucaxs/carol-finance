@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('instalar','iniciar','parar','status','remover','ia','sem-ia','carol')]
+    [ValidateSet('instalar','iniciar','parar','status','remover','ia','sem-ia','carol','retomar-carol')]
     [string]$Acao = 'instalar',
     [switch]$Reconfigurar
 )
@@ -44,14 +44,16 @@ function Start-CarolTarefa {
 }
 if (!$tarefa -and $Acao -notin @('instalar','remover')) { throw 'Execute .\windows.ps1 instalar primeiro.' }
 switch ($Acao) {
-    { $_ -in @('ia','sem-ia','carol') } {
+    { $_ -in @('ia','sem-ia','carol','retomar-carol') } {
         $config = Import-Clixml -LiteralPath $cfg
-        if ($Acao -eq 'carol') {
-            if ($tarefa.State -ne 'Running' -or !(Test-CarolApi)) {
+        $vincular = $Acao -in @('carol','retomar-carol')
+        if ($vincular) {
+            $retomar = $Acao -eq 'retomar-carol'
+            if (!$retomar -and ($tarefa.State -ne 'Running' -or !(Test-CarolApi))) {
                 throw 'Inicie o bot antes com .\windows.ps1 iniciar'
             }
             . (Join-Path $PSScriptRoot 'deploy\carol.ps1')
-            if (!(Add-CarolTelegram -Config $config)) { return }
+            if (!(Add-CarolTelegram -Config $config -Retomar:$retomar)) { return }
         } elseif ($Acao -eq 'ia') {
             . (Join-Path $PSScriptRoot 'deploy\ollama.ps1')
             Initialize-CarolOllama -Modelo 'qwen2.5:1.5b'
@@ -63,6 +65,25 @@ switch ($Acao) {
         $backup = "$temp.bak"
         try {
             $config | Export-Clixml -LiteralPath $temp
+            if ($vincular) {
+                # A conta ja foi criada. Preserve o vinculo mesmo se o Java
+                # continuar ativo depois de parar a tarefa do Agendador.
+                [IO.File]::Replace($temp,$cfg,$backup)
+                Remove-Item -LiteralPath $backup -ErrorAction SilentlyContinue
+                Write-Host 'Vinculo da Carol salvo.'
+                if (!$retomar) {
+                    try { Stop-CarolTarefa }
+                    catch { Write-Warning 'A tarefa nao parou. Salve seu trabalho, reinicie o Windows e entre na sua conta.'; return }
+                }
+                if ((Get-ScheduledTask -TaskName $nome).State -eq 'Running' -or
+                    (Get-NetTCPConnection -State Listen -LocalPort 8081 -ErrorAction SilentlyContinue)) {
+                    Write-Warning 'Processo ainda ativo. Salve seu trabalho, reinicie o Windows e entre na sua conta.'
+                    return
+                }
+                Start-CarolTarefa
+                Write-Host 'Peca para a Carol enviar /start e /mes no privado do bot.'
+                return
+            }
             Stop-CarolTarefa
             try {
                 [IO.File]::Replace($temp,$cfg,$backup)
@@ -76,7 +97,6 @@ switch ($Acao) {
                 Start-CarolTarefa
                 throw $erro
             }
-            if ($Acao -eq 'carol') { Write-Host 'Carol vinculada. Peca para ela enviar /start e /mes no privado do bot.' }
             Remove-Item -LiteralPath $backup -ErrorAction SilentlyContinue
         } finally {
             Remove-Item -LiteralPath $temp -ErrorAction SilentlyContinue

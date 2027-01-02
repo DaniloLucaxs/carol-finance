@@ -168,5 +168,16 @@ confirme com S. Não use o código de login do Telegram. O comando cria a conta
 carol na API local com uma senha aleatória descartada, preserva os vínculos
 anteriores e reinicia a tarefa. Ela acessa pelo Telegram. O cadastro não
 compartilha o extrato nem as metas. Peça que ela valide /start e /mes.
-O comando recusa associar uma conta existente sem vínculo. Se o reinício
-falhar após o cadastro, a conta pode existir sem acesso pelo Telegram.
+O vínculo fica salvo antes da tentativa de reinicialização. Se a porta 8081
+continuar ocupada, salve o trabalho e reinicie o Windows. Entre na mesma conta.
+
+### Recuperar cadastro interrompido na versão f9e1e6c
+
+Se o cadastro chegou ao erro de porta 8081 após a confirmação, a API já
+criou a conta e o vínculo ainda precisa ser salvo. Na raiz, execute
+`.\windows.ps1 retomar-carol`. Confira o mesmo ID recebido com /id e
+confirme com S. Essa ação administrativa concede acesso à conta existente
+sem conferir a titularidade no servidor. Use apenas para esse cadastro
+interrompido. Ela não cria usuário, não troca vínculos e não encerra processos.
+Se o script pedir, reinicie o Windows e entre na sua conta para carregar a
+configuração. Teste /start e /mes no Telegram de cada pessoa.
